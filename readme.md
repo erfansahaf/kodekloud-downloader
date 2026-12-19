@@ -58,25 +58,6 @@ Videos download one at a time, so a long course takes a while.
 - Exporting the same course again **replaces** files with the same names instead of creating "(1)" copies.
 - Lessons that can't be saved (not in your plan, no video, a network failure) are skipped and listed at the end; the rest of the export carries on.
 
-## How it works
-
-1. **Course and lessons.** The KodeKloud app keeps your session in the page and calls `lms-api.kodekloud.com/api/v1` with a short-lived token. The extension runs those same requests inside your KodeKloud tab (`chrome.scripting`, main world) through the app's own auth helper. The app refreshes the token, and the token never leaves the page.
-2. **Videos.** Lessons are Vimeo videos whose player only loads for KodeKloud's site. A `declarativeNetRequest` session rule gives the extension's own requests to `player.vimeo.com` the Referer a KodeKloud page sends. It is limited to requests from this extension outside any tab, so it never touches web pages. The player page links to a DASH playlist with separate video and audio streams (there are no ready-made MP4 files).
-3. **Assembling.** An offscreen document downloads the chosen video stream and the AAC audio into the extension's private file system (OPFS, so large files don't sit in memory). It then combines them into one MP4 with Mediabunny, copying the encoded packets without re-encoding. `chrome.downloads` saves the result, and the temp files are deleted.
-
-Permissions:
-
-| Permission | Why |
-| --- | --- |
-| `app.kodekloud.com` + `scripting` | Run the API requests inside your signed-in tab |
-| `activeTab` | Read the current tab's address when you click the icon (to offer opening a kodekloud.com course in the app) |
-| `player.vimeo.com` + `declarativeNetRequestWithHostAccess` | Read each lesson's Vimeo player page with KodeKloud's Referer |
-| `offscreen` | Download segments and build MP4 files (service workers can't) |
-| `downloads` | Save files |
-| `storage` | Progress and your chosen options |
-
-If KodeKloud or Vimeo changes things, look in `lib/page-bridge.ts` and `lib/kodekloud-api.ts` (KodeKloud) or `lib/vimeo.ts` (Vimeo).
-
 ## Development
 
 ```sh
