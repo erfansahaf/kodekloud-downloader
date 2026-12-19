@@ -1,40 +1,110 @@
-Note: Because of KodeKloud UI changes, this extension is not working anymore. PRs are welcome.
+# KodeKloud Downloader (Chrome extension)
 
-# KodeKloud Downloader Chrome Extension
+Download any KodeKloud course you have access to: every lesson video as an MP4, English subtitles, article lessons as Markdown notes, and an offline index linking all of it. It runs on the current KodeKloud app (`app.kodekloud.com`) and uses your own signed-in session.
 
-With this extension, you can download any KodeKloud course. It extracts direct links from website and let you download the course videos.
+> **v1.0 is a rewrite.** The old version targeted KodeKloud's former Teachable site (jQuery, Manifest V2) and stopped working when KodeKloud moved platforms. This version is built with [WXT](https://wxt.dev), TypeScript, React and [Mediabunny](https://mediabunny.dev) on Manifest V3.
 
-## Requirement
+## What you get
 
-Since KodeKloud courses are not free, you must be an active subscriber. After becoming a subscriber, you can use this extension to download any course you want. This extension also works for free courses like *Docker for the Absolute Beginner - Hands On*.
+For the lessons you select, in `Downloads/KodeKloud/<Course title>/` (only **Videos** is ticked by default; the popup remembers your choices):
 
-## Installation
+| Output | File | Contents |
+| --- | --- | --- |
+| Videos | `NN - Module/NN - Lesson.mp4` | H.264 + AAC MP4 at the quality you pick (360p to 4K, default 1080p) |
+| Subtitles | `NN - Module/NN - Lesson.en.vtt` | English captions, next to each video (VLC, IINA, mpv pick them up) |
+| Article lessons | `NN - Module/NN - Lesson.md` | Each article lesson as a Markdown note with front matter |
+| Course index | `index.html` | Offline page listing every lesson, with **Play** links to the saved files |
+| More formats | `outline.md`, `video-links.txt`, `course.json` | Markdown outline, Vimeo URLs, machine-readable dump |
 
-This extension is not available on Chrome Web Store because developers must pay 5 Euros to verify their developer account and here in Iran, 5 euros is a high rate so I didn't pay for it! You can do the same, go free and use this extension in developer mode:
+Labs are listed in the index but can't be downloaded, because they are interactive environments. Lessons your plan doesn't include are skipped and reported at the end.
 
-- Download and extract this repository into a directory
-- Go to `chrome://extensions/`
-- Enable `Developer Mode` on the top right corner
-- Click on `"Load unpacked"`
-- Select the directory that you created in the first step
-- Click Extensions icon in menu bar, pin KodeKloud Downloader if it's not showing in menu bar
+## Requirements
 
-## Usage
+- Chrome, Edge, Brave or another Chromium browser, version 116 or newer
+- A KodeKloud account with access to the course (free courses work on a free account)
+- Disk space: roughly 700 MB per hour of video at 1080p (KodeKloud lessons are mostly slides)
 
-- Visit any lecture of any course in KodeKloud website, specifically, click on the desired course (ex. *Docker for the Absolute Beginner*) and then choose a lecture frome **Course Curriculum** list (*Introduction* or something else).
-- Wait until the page loading is finished.
-- Once ready, extension will show a "Parsing completed. Total videos: ##" message on the top right corner of the page.
-- Click on the extension icon to choose one of the supported formats:
-  - Download list as text
-  - Download list as html
-- Downloaded file contains all lectures video direct download url.
+## Install
 
-**Note: Please allow multiple download files permission if it prompted by Chrome.** Otherwise, only one file will be downloaded in a page load, so you have to refresh the page to download the other format.
+The extension isn't on the Chrome Web Store, so build it and load it unpacked:
 
-## Donate
+```sh
+bun install      # or npm install
+bun run build    # outputs dist/chrome
+```
 
-Maybe someday or somewhere, you buy me a beer, who knows?!
+1. Open `chrome://extensions`, then turn on **Developer mode** (top right).
+2. Click **Load unpacked** and select **`dist/chrome`** inside this repo, **not** the repo folder itself (that gives "Manifest file is missing").
+3. Pin **KodeKloud Downloader** from the extensions menu.
+
+After pulling changes, run `bun run build` again and click the reload icon on the extension's card.
+
+## Use
+
+1. Sign in at [app.kodekloud.com](https://app.kodekloud.com) and open a course, for example `app.kodekloud.com/learn/course/<course>/overview`. Any page of the course works, including a lesson.
+2. Click the extension icon. The course loads with every lesson selected. Expand a module to pick individual lessons.
+3. Choose what to save and the video quality, then click **Export**.
+4. Keep the KodeKloud tab open until the export finishes. You can close the popup; reopen it to see progress, **Pause**/**Resume**, or cancel.
+
+Videos download one at a time, so a long course takes a while.
+
+- **Pause** takes effect right away, even mid-video, and lasts as long as the browser stays open; closing the browser cancels the export.
+- Vimeo's download links expire about an hour after they're issued. When that happens (after a long pause, or on a slow connection) the extension gets fresh links and continues where it stopped.
+- Exporting the same course again **replaces** files with the same names instead of creating "(1)" copies.
+- Lessons that can't be saved (not in your plan, no video, a network failure) are skipped and listed at the end; the rest of the export carries on.
+
+## How it works
+
+1. **Course and lessons.** The KodeKloud app keeps your session in the page and calls `lms-api.kodekloud.com/api/v1` with a short-lived token. The extension runs those same requests inside your KodeKloud tab (`chrome.scripting`, main world) through the app's own auth helper. The app refreshes the token, and the token never leaves the page.
+2. **Videos.** Lessons are Vimeo videos whose player only loads for KodeKloud's site. A `declarativeNetRequest` session rule gives the extension's own requests to `player.vimeo.com` the Referer a KodeKloud page sends. It is limited to requests from this extension outside any tab, so it never touches web pages. The player page links to a DASH playlist with separate video and audio streams (there are no ready-made MP4 files).
+3. **Assembling.** An offscreen document downloads the chosen video stream and the AAC audio into the extension's private file system (OPFS, so large files don't sit in memory). It then combines them into one MP4 with Mediabunny, copying the encoded packets without re-encoding. `chrome.downloads` saves the result, and the temp files are deleted.
+
+Permissions:
+
+| Permission | Why |
+| --- | --- |
+| `app.kodekloud.com` + `scripting` | Run the API requests inside your signed-in tab |
+| `activeTab` | Read the current tab's address when you click the icon (to offer opening a kodekloud.com course in the app) |
+| `player.vimeo.com` + `declarativeNetRequestWithHostAccess` | Read each lesson's Vimeo player page with KodeKloud's Referer |
+| `offscreen` | Download segments and build MP4 files (service workers can't) |
+| `downloads` | Save files |
+| `storage` | Progress and your chosen options |
+
+If KodeKloud or Vimeo changes things, look in `lib/page-bridge.ts` and `lib/kodekloud-api.ts` (KodeKloud) or `lib/vimeo.ts` (Vimeo).
+
+## Development
+
+```sh
+bun run dev        # opens a browser with the extension loaded and hot reload
+bun run build      # production build in dist/chrome
+bun run zip        # build a .zip for sharing
+bun run test       # unit tests (Vitest)
+bun run typecheck
+```
+
+Project layout:
+
+```
+entrypoints/
+  background.ts        service worker: messages, export jobs
+  popup/               React popup (course picker, options, progress)
+  offscreen/           segment downloads, OPFS temp files, MP4 muxing, blob URLs
+lib/
+  page-bridge.ts       function injected into the KodeKloud tab to call the API
+  kodekloud-api.ts     typed API calls + error mapping
+  job.ts               export job: lessons → articles → videos → index files
+  video-download.ts    per-lesson video: player config, playlist, offscreen task, save
+  vimeo.ts             player config parsing, stream selection, segment URLs, captions
+  remux.ts             video + audio fMP4 → one MP4 (Mediabunny, no re-encode)
+  referer-rule.ts      the declarativeNetRequest session rule
+  pause-gate.ts        pause/resume checkpoint used by the job and video tasks
+  exporters.ts         HTML / Markdown / TXT / JSON / article builders
+  course.ts            ordering, numbering, file paths
+  filenames.ts         safe file names, durations
+assets/icon.svg        extension icon; every PNG size is generated from it at build time
+tests/                 Vitest unit tests (+ small fMP4 fixtures)
+```
 
 ## Disclaimer
 
-- Use this extension at your risk.
+For personal, offline use of courses you have legitimate access to. Don't redistribute downloaded content. Respect KodeKloud's terms of service. Use at your own risk.
