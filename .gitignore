@@ -1,0 +1,11 @@
+node_modules/
+.output/
+dist/
+.wxt/
+stats.html
+stats-*.json
+*.log
+.DS_Store
+.env
+.env.*
+!.env.example
