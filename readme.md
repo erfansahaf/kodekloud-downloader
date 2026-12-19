@@ -26,18 +26,23 @@ Labs are listed in the index but can't be downloaded, because they are interacti
 
 ## Install
 
-The extension isn't on the Chrome Web Store, so build it and load it unpacked:
+The extension isn't on the Chrome Web Store, so you load it yourself. No build tools needed:
+
+1. Download `kodekloud-downloader-<version>-chrome.zip` from the [latest release](https://github.com/erfansahaf/kodekloud-downloader/releases/latest) and unzip it.
+2. Open `chrome://extensions`, then turn on **Developer mode** (top right).
+3. Click **Load unpacked** and select the unzipped folder (the one that contains `manifest.json`).
+4. Pin **KodeKloud Downloader** from the extensions menu.
+
+Keep the folder where it is: Chrome loads the extension from it. To update, download the new release, replace the folder's contents, and click the reload icon on the extension's card.
+
+### Or build it from source
 
 ```sh
 bun install      # or npm install
 bun run build    # outputs dist/chrome
 ```
 
-1. Open `chrome://extensions`, then turn on **Developer mode** (top right).
-2. Click **Load unpacked** and select **`dist/chrome`** inside this repo, **not** the repo folder itself (that gives "Manifest file is missing").
-3. Pin **KodeKloud Downloader** from the extensions menu.
-
-After pulling changes, run `bun run build` again and click the reload icon on the extension's card.
+Then load **`dist/chrome`** as above (not the repo folder itself, which gives "Manifest file is missing"). After pulling changes, run `bun run build` again and reload the extension.
 
 ## Use
 
@@ -77,10 +82,18 @@ If KodeKloud or Vimeo changes things, look in `lib/page-bridge.ts` and `lib/kode
 ```sh
 bun run dev        # opens a browser with the extension loaded and hot reload
 bun run build      # production build in dist/chrome
-bun run zip        # build a .zip for sharing
+bun run zip        # build the release .zip in dist/
 bun run test       # unit tests (Vitest)
 bun run typecheck
 ```
+
+**Publishing a release:** bump `version` in `package.json`, commit, then push a matching tag:
+
+```sh
+git tag v1.0.1 && git push origin v1.0.1
+```
+
+The [Release workflow](.github/workflows/release.yml) typechecks, tests, builds the zip and publishes it as a GitHub release.
 
 Project layout:
 
@@ -102,6 +115,7 @@ lib/
   course.ts            ordering, numbering, file paths
   filenames.ts         safe file names, durations
 assets/icon.svg        extension icon; every PNG size is generated from it at build time
+.github/workflows/     release.yml: builds and publishes the zip when a version tag is pushed
 tests/                 Vitest unit tests (+ small fMP4 fixtures)
 ```
 

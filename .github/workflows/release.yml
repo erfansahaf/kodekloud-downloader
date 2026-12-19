@@ -1,0 +1,43 @@
+# Publishes a ready-to-load build for people who don't want to build it themselves.
+#
+# Push a tag that matches package.json's version (e.g. `git tag v1.0.0 && git push origin v1.0.0`).
+# This checks and tests the code, builds the extension, and creates a GitHub release with
+# kodekloud-downloader-<version>-chrome.zip attached. Unzip it and use "Load unpacked".
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write # create the release and upload the zip
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: oven-sh/setup-bun@v2 # Bun version comes from package.json's "packageManager"
+
+      - run: bun install --frozen-lockfile
+
+      - name: Check the tag matches package.json's version
+        run: |
+          version="$(bun -p "require('./package.json').version")"
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME doesn't match package.json version $version"
+            exit 1
+          fi
+
+      - run: bun run typecheck
+      - run: bun run test
+      - run: bun run zip
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*-chrome.zip \
+            --title "KodeKloud Downloader $GITHUB_REF_NAME" \
+            --generate-notes
